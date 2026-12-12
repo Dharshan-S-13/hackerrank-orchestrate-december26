@@ -207,67 +207,73 @@ def _comparison_description(test_records):
 
 
 def _build_finding(status, arm_results, request):
+    primary_name = request["success_event"]
+    secondary_name = request["secondary_metric"]
+    parts = []
+
+    for index, arm in enumerate(arm_results):
+        label = "Control" if index == 0 else "Treatment"
+        arm_id = arm["arm_id"]
+        primary = arm["primary"]
+        secondary = arm["secondary"]
+        spend = arm["spend_usd"]
+        cost = arm["cost_per_outcome_usd"]
+
+        if primary["status"] == "confirmed":
+            parts.append(
+                f"{label} ({arm_id}): "
+                f"{primary['value']:g} {primary_name} outcomes."
+            )
+        else:
+            parts.append(
+                f"{label} ({arm_id}): primary outcome "
+                f"{primary['status']}."
+            )
+            missing_primary = primary.get("missing_delivery_ids", [])
+            if missing_primary:
+                parts.append(
+                    "Missing primary reports for deliveries: "
+                    f"{', '.join(missing_primary)}."
+                )
+
+        if secondary["status"] == "confirmed":
+            parts.append(
+                f"{secondary_name}: "
+                f"{secondary['value']:.2f}%."
+            )
+            if secondary["meets_limit"] is True:
+                parts.append("The arm meets the secondary metric limit.")
+            elif secondary["meets_limit"] is False:
+                parts.append("The arm violates the secondary metric limit.")
+            else:
+                parts.append("The secondary limit status is unavailable.")
+        else:
+            parts.append(
+                f"{secondary_name}: {secondary['status']}."
+            )
+            missing_secondary = secondary.get("missing_delivery_ids", [])
+            if missing_secondary:
+                parts.append(
+                    "Missing secondary reports for deliveries: "
+                    f"{', '.join(missing_secondary)}."
+                )
+
+        if spend is not None:
+            parts.append(f"{label} spend: ${spend:.2f}.")
+        if cost is not None:
+            parts.append(f"Cost per outcome: ${cost:.2f}.")
+
     if status == "unusable":
-        return (
+        parts.append(
             "Assignment evidence indicates overlapping or invalid assignment. "
             "This comparison cannot establish a reliable winning arm."
         )
-
-    if status == "pending":
-        return (
+    elif status == "pending":
+        parts.append(
             "The comparison has incomplete assignment or measurement evidence. "
             "Available results are provisional and must not be used to declare "
             "a fully verified winner."
         )
-
-    control, treatment = arm_results
-    primary_name = request["success_event"]
-    secondary_name = request["secondary_metric"]
-    control_primary = control["primary"]["value"]
-    treatment_primary = treatment["primary"]["value"]
-    control_secondary = control["secondary"]["value"]
-    treatment_secondary = treatment["secondary"]["value"]
-    control_cost = control["cost_per_outcome_usd"]
-    treatment_cost = treatment["cost_per_outcome_usd"]
-    parts = [
-        f"Control ({control['arm_id']}): "
-        f"{control_primary:g} {primary_name} outcomes."
-    ]
-    parts.append(
-        f"Treatment ({treatment['arm_id']}): "
-        f"{treatment_primary:g} {primary_name} outcomes."
-    )
-    if control_cost is not None and treatment_cost is not None:
-        parts.append(
-            f"Cost per outcome changed from "
-            f"${control_cost:.2f} to ${treatment_cost:.2f}."
-        )
-    parts.append(
-        f"{secondary_name} changed from "
-        f"{control_secondary:.2f}% to {treatment_secondary:.2f}%."
-    )
-    if (
-        control["secondary"]["meets_limit"]
-        and treatment["secondary"]["meets_limit"]
-    ):
-        parts.append("Both arms satisfy the secondary metric limit.")
-    elif (
-        control["secondary"]["meets_limit"]
-        and not treatment["secondary"]["meets_limit"]
-    ):
-        parts.append(
-            "Control satisfies the secondary limit, but treatment violates it. "
-            "Treatment is not a fully compliant winner."
-        )
-    elif (
-        not control["secondary"]["meets_limit"]
-        and treatment["secondary"]["meets_limit"]
-    ):
-        parts.append(
-            "Treatment satisfies the secondary limit while control violates it."
-        )
-    else:
-        parts.append("Neither arm satisfies the secondary metric limit.")
 
     return " ".join(parts)
 
@@ -375,7 +381,10 @@ def analyze_comparison(evidence):
         results.append({
             "comparison_id": str(comparison_id),
             "status": status,
-            "arms": arm_results,
+            "arms": [
+                str(arm["arm_id"])
+                for arm in arm_results
+            ],
             "varied": varied,
             "held_fixed": held_fixed,
             "finding": finding,
