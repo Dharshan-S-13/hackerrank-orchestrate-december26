@@ -1,7 +1,6 @@
 ﻿import pandas as pd
 
 
-# Descriptions that must not be treated as qualifying final outcomes.
 INVALID_DESCRIPTION_TERMS = [
     "dashboard placeholder",
     "planning deck",
@@ -13,10 +12,11 @@ INVALID_DESCRIPTION_TERMS = [
 
 def select_primary_outcomes(outcomes, success_event, as_of):
     """
-    Select the latest valid numeric primary outcome for each delivery.
+    Select the latest report available by the decision cutoff.
 
-    A signed correction replaces an earlier snapshot.
-    Repeated reports are never added together.
+    Numeric count, including zero: confirmed.
+    Missing count: pending.
+    Later reports replace earlier snapshots.
     """
 
     required_columns = {
@@ -36,49 +36,29 @@ def select_primary_outcomes(outcomes, success_event, as_of):
             f"Missing outcome columns: {sorted(missing)}"
         )
 
-    cutoff = pd.to_datetime(as_of)
-
     reports = outcomes.copy()
 
-    # Match the exact requested success event.
     reports = reports[
         (reports["event"] == success_event)
         & (reports["stage"] == "outcome")
     ].copy()
 
     if reports.empty:
-        return pd.DataFrame(
-            columns=[
-                "delivery_id",
-                "report_id",
-                "count",
-                "reported_on",
-                "status",
-                "measurement_definition",
-            ]
-        )
+        return pd.DataFrame(columns=[
+            "delivery_id", "report_id", "count",
+            "reported_on", "status", "measurement_definition"
+        ])
 
     reports["reported_on"] = pd.to_datetime(
         reports["reported_on"], errors="coerce"
     )
 
-    # Only reports available by the decision cutoff.
+    cutoff = pd.to_datetime(as_of)
+
     reports = reports[
         reports["reported_on"].notna()
         & (reports["reported_on"] <= cutoff)
     ].copy()
-
-    if reports.empty:
-        return pd.DataFrame(
-            columns=[
-                "delivery_id",
-                "report_id",
-                "count",
-                "reported_on",
-                "status",
-                "measurement_definition",
-            ]
-        )
 
     descriptions = (
         reports["measurement_definition"]
@@ -96,41 +76,39 @@ def select_primary_outcomes(outcomes, success_event, as_of):
 
     reports = reports[~invalid].copy()
 
-    # A numeric zero is valid. Missing counts are not confirmed outcomes.
+    if reports.empty:
+        return pd.DataFrame(columns=[
+            "delivery_id", "report_id", "count",
+            "reported_on", "status", "measurement_definition"
+        ])
+
     reports["count"] = pd.to_numeric(
         reports["count"], errors="coerce"
     )
 
-    valid = reports[
-        reports["count"].notna()
-    ].copy()
+    reports["_report_order"] = pd.to_numeric(
+        reports["report_id"]
+        .astype(str)
+        .str.extract(r"(\d+)$")[0],
+        errors="coerce",
+    )
 
-    if valid.empty:
-        return pd.DataFrame(
-            columns=[
-                "delivery_id",
-                "report_id",
-                "count",
-                "reported_on",
-                "status",
-                "measurement_definition",
-            ]
-        )
-
-    # Latest valid report replaces earlier snapshots.
+    # Select latest report BEFORE classifying its count.
     selected = (
-        valid.sort_values(
-            ["delivery_id", "reported_on", "report_id"],
-            kind="stable"
+        reports.sort_values(
+            ["delivery_id", "reported_on", "_report_order"],
+            kind="stable",
         )
         .drop_duplicates(
             subset=["delivery_id"],
-            keep="last"
+            keep="last",
         )
         .copy()
     )
 
-    selected["status"] = "confirmed"
+    selected["status"] = selected["count"].apply(
+        lambda value: "pending" if pd.isna(value) else "confirmed"
+    )
 
     return selected[
         [
