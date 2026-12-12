@@ -6,7 +6,6 @@ INVALID_DESCRIPTION_TERMS = [
     "planning deck",
     "operational dashboard export",
     "provisional browser-session",
-    "migration reconciliation pending",
 ]
 
 
