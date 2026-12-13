@@ -66,6 +66,10 @@ def process_evidence(loader, case_id):
     return {
         "request": request,
         "brief": evidence["brief"],
+        "scopes": evidence["scopes"],
+        "deliveries": evidence["deliveries"],
+        "outcomes": evidence["outcomes"],
+        "secondary_reports": evidence["secondary_reports"],
         "eligible_scopes": eligible_scopes,
         "eligible_deliveries": eligible_deliveries,
         "ineligible_deliveries": ineligible_deliveries,

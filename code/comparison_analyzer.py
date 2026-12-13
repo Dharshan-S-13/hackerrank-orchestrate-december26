@@ -33,6 +33,7 @@ def _text(value):
 def classify_assignment(test_records):
     """
     Classify assignment quality separately from outcome measurement.
+    Unknown assignment descriptions are conservatively classified as pending.
     Returns: valid, invalid, or pending.
     """
     if test_records.empty:
@@ -49,7 +50,21 @@ def classify_assignment(test_records):
     if any(term in descriptions for term in PENDING_ASSIGNMENT_TERMS):
         return "pending"
 
-    return "valid"
+    positive_assignment_terms = [
+        "at random",
+        "randomized",
+        "random share",
+        "owner-signed pilot audit",
+        "mutually exclusive arms",
+        "independent post-flight roster reconciliation",
+        "one eligible assignment per subject",
+        "assignment roster passed deduplication",
+    ]
+
+    if any(term in descriptions for term in positive_assignment_terms):
+        return "valid"
+
+    return "pending"
 
 
 def _latest_primary(evidence, delivery_ids, request):
