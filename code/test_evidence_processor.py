@@ -1,47 +1,66 @@
+﻿import sys
+import unittest
 
-import sys
 sys.path.insert(0, "code")
 
 from data_loader import DataLoader
 from evidence_processor import process_evidence
+from comparison_analyzer import analyze_comparison
 
-loader = DataLoader()
 
-for case_id in ["case_36", "case_59", "case_54", "case_150"]:
+class TestEvidenceProcessor(unittest.TestCase):
 
-    result = process_evidence(loader, case_id)
+    @classmethod
+    def setUpClass(cls):
+        cls.loader = DataLoader()
 
-    print("\n" + "=" * 90)
-    print("CASE:", case_id)
-    print("=" * 90)
+    def get_result(self, case_id):
+        return process_evidence(self.loader, case_id)
 
-    print("\nEligible deliveries:")
-    print(len(result["eligible_deliveries"]))
+    def test_case_36_integrated_evidence(self):
+        result = self.get_result("case_36")
 
-    print("\nIneligible deliveries:")
-    print(len(result["ineligible_deliveries"]))
+        self.assertEqual(len(result["eligible_deliveries"]), 2)
+        self.assertEqual(len(result["ineligible_deliveries"]), 0)
+        self.assertEqual(len(result["primary_outcomes"]), 2)
+        self.assertEqual(len(result["secondary_metrics"]), 2)
+        self.assertTrue(result["secondary_metrics"]["meets_limit"].all())
 
-    print("\nPrimary outcomes:")
-    if result["primary_outcomes"].empty:
-        print("None")
-    else:
-        print(result["primary_outcomes"][
-            ["delivery_id", "report_id", "count", "status"]
-        ].to_string(index=False))
+    def test_case_59_integrated_evidence(self):
+        result = self.get_result("case_59")
 
-    print("\nSecondary metrics:")
-    if result["secondary_metrics"].empty:
-        print("None")
-    else:
-        print(result["secondary_metrics"][
-            ["delivery_id", "rate_pct", "status", "meets_limit"]
-        ].to_string(index=False))
+        self.assertEqual(len(result["eligible_deliveries"]), 2)
+        self.assertEqual(len(result["ineligible_deliveries"]), 1)
+        self.assertEqual(len(result["primary_outcomes"]), 2)
+        self.assertEqual(len(result["secondary_metrics"]), 2)
+        self.assertEqual(len(result["ad_limits"]), 2)
 
-    print("\nAd limits:")
-    print(len(result["ad_limits"]))
+    def test_case_54_integrated_evidence(self):
+        result = self.get_result("case_54")
 
-    print("\nClient ads:")
-    print(len(result["client_ads"]))
+        self.assertEqual(len(result["eligible_deliveries"]), 2)
+        self.assertEqual(len(result["ineligible_deliveries"]), 1)
+        self.assertEqual(len(result["primary_outcomes"]), 2)
+        self.assertEqual(len(result["secondary_metrics"]), 2)
+        self.assertEqual(len(result["ad_limits"]), 2)
 
-    print("\nPeer ads:")
-    print(len(result["peer_ads"]))
+    def test_case_150_integrated_evidence(self):
+        result = self.get_result("case_150")
+
+        self.assertEqual(len(result["eligible_deliveries"]), 3)
+        self.assertEqual(len(result["ineligible_deliveries"]), 0)
+        self.assertEqual(len(result["primary_outcomes"]), 3)
+        self.assertEqual(len(result["secondary_metrics"]), 3)
+        self.assertEqual(len(result["ad_limits"]), 2)
+
+    def test_integrated_evidence_supports_comparison_analysis(self):
+        result = self.get_result("case_41")
+        comparisons = analyze_comparison(result)
+
+        self.assertEqual(len(comparisons), 1)
+        self.assertEqual(comparisons[0]["status"], "analyzed")
+        self.assertEqual(comparisons[0]["arms"], ["arm_01", "arm_02"])
+
+
+if __name__ == "__main__":
+    unittest.main()

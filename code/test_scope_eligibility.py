@@ -1,47 +1,54 @@
+﻿import sys
+import unittest
+
+sys.path.insert(0, "code")
 
 from data_loader import DataLoader
 from scope_eligibility import filter_eligible_scopes
 
-loader = DataLoader()
 
-for case_id in ["case_36", "case_59", "case_54", "case_150"]:
+class TestScopeEligibility(unittest.TestCase):
 
-    evidence = loader.get_case_evidence(case_id)
+    @classmethod
+    def setUpClass(cls):
+        cls.loader = DataLoader()
 
-    eligible_scopes, eligible_deliveries, ineligible_deliveries = (
-        filter_eligible_scopes(
+    def get_results(self, case_id):
+        evidence = self.loader.get_case_evidence(case_id)
+        return filter_eligible_scopes(
             evidence["scopes"],
             evidence["deliveries"],
         )
-    )
 
-    print("\n" + "=" * 85)
-    print("CASE:", case_id)
-    print("=" * 85)
+    def test_case_36_all_deliveries_eligible(self):
+        scopes, eligible, ineligible = self.get_results("case_36")
+        self.assertEqual(len(eligible), 2)
+        self.assertEqual(len(ineligible), 0)
 
-    print("\nELIGIBLE SCOPES:")
-    print(
-        eligible_scopes[
-            ["scope_id", "country", "region", "max_spend_usd"]
-        ].to_string(index=False)
-    )
-
-    print("\nELIGIBLE DELIVERIES:")
-    print(
-        eligible_deliveries[
-            ["delivery_id", "scope_id", "ad_id", "spend_usd"]
-        ].to_string(index=False)
-    )
-
-    print("\nINELIGIBLE DELIVERIES:")
-    if ineligible_deliveries.empty:
-        print("None")
-    else:
-        print(
-            ineligible_deliveries[
-                ["delivery_id", "scope_id", "ad_id"]
-            ].to_string(index=False)
+    def test_case_59_excludes_ineligible_delivery(self):
+        scopes, eligible, ineligible = self.get_results("case_59")
+        self.assertEqual(len(eligible), 2)
+        self.assertEqual(len(ineligible), 1)
+        self.assertEqual(
+            ineligible.iloc[0]["delivery_id"],
+            "delivery_833",
         )
 
-    print("\nEligible delivery count:", len(eligible_deliveries))
-    print("Ineligible delivery count:", len(ineligible_deliveries))
+    def test_case_54_excludes_ineligible_delivery(self):
+        scopes, eligible, ineligible = self.get_results("case_54")
+        self.assertEqual(len(eligible), 2)
+        self.assertEqual(len(ineligible), 1)
+        self.assertEqual(
+            ineligible.iloc[0]["delivery_id"],
+            "delivery_827",
+        )
+
+    def test_case_150_all_three_deliveries_eligible(self):
+        scopes, eligible, ineligible = self.get_results("case_150")
+        self.assertEqual(len(eligible), 3)
+        self.assertEqual(len(ineligible), 0)
+        self.assertEqual(eligible["scope_id"].nunique(), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

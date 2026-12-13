@@ -1,41 +1,45 @@
+﻿import sys
+import unittest
 
-import sys
 sys.path.insert(0, "code")
 
 from data_loader import DataLoader
 from ad_limits import select_ad_limits
 
-loader = DataLoader()
 
-for case_id in ["case_36", "case_59", "case_54", "case_150"]:
+class TestAdLimits(unittest.TestCase):
 
-    evidence = loader.get_case_evidence(case_id)
-    request = loader.get_request(case_id)
+    @classmethod
+    def setUpClass(cls):
+        cls.loader = DataLoader()
 
-    limits = select_ad_limits(
-        evidence["ad_limits"],
-        request["as_of"]
-    )
+    def get_limits(self, case_id):
+        evidence = self.loader.get_case_evidence(case_id)
+        request = evidence["request"]
+        return select_ad_limits(evidence["ad_limits"], request["as_of"])
 
-    print("\n" + "=" * 100)
-    print("CASE:", case_id)
-    print("AS OF:", request["as_of"])
-    print("=" * 100)
+    def test_case_36_has_no_signed_ad_limits(self):
+        result = self.get_limits("case_36")
+        self.assertTrue(result.empty)
 
-    if limits.empty:
-        print("No valid ad-specific limits found.")
-    else:
-        columns = [
-            "limit_id",
-            "scope_id",
-            "ad_id",
-            "max_spend_usd",
-            "remaining_capacity",
-            "effective_on",
-            "reported_on",
-            "reason"
-        ]
+    def test_case_59_selects_two_signed_limits(self):
+        result = self.get_limits("case_59")
+        self.assertEqual(len(result), 2)
+        self.assertEqual(set(result["ad_id"]), {"ad_101", "ad_102"})
+        self.assertTrue((result["max_spend_usd"] == 135).all())
 
-        print(limits[columns].to_string(index=False))
+    def test_case_54_selects_latest_signed_quotes(self):
+        result = self.get_limits("case_54")
+        self.assertEqual(len(result), 2)
+        self.assertEqual(set(result["ad_id"]), {"ad_41", "ad_42"})
+        self.assertEqual(set(result["max_spend_usd"]), {150.0, 71.0})
 
-    print("Selected limit count:", len(limits))
+    def test_case_150_selects_two_approved_limits(self):
+        result = self.get_limits("case_150")
+        self.assertEqual(len(result), 2)
+        self.assertEqual(set(result["ad_id"]), {"ad_50", "ad_51"})
+        self.assertTrue((result["max_spend_usd"] == 62).all())
+
+
+if __name__ == "__main__":
+    unittest.main()
